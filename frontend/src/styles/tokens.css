@@ -1,0 +1,12 @@
+:root {
+  --studio-bg: #11100f;
+  --panel: #191817;
+  --panel-2: #22201f;
+  --line: rgba(255, 255, 255, 0.09);
+  --text: #f7f1e8;
+  --muted: rgba(247, 241, 232, 0.58);
+  --accent: #f3c75f;
+  --accent-2: #8fdcc2;
+  --danger: #ff756f;
+}
+

@@ -1,0 +1,162 @@
+import {useEffect, useMemo, useState} from 'react';
+import {Captions, CaptionsOff, Pause, Play, X} from 'lucide-react';
+import type {Plan} from '../../types/plan';
+import {sceneDuration} from '../../lib/timing';
+import {secondsLabel} from '../../lib/format';
+import {usePlayerStore} from '../../store/usePlayerStore';
+import {Button} from '../ui/Button';
+import {ScenePlayer} from '../player/ScenePlayer';
+
+export function PresentationMode({projectId, plan, onClose}: {projectId: string; plan: Plan; onClose: () => void}) {
+  const [sceneIndex, setSceneIndex] = useState(0);
+  const [stepIndex, setStepIndex] = useState(0);
+  const [showSubtitles, setShowSubtitles] = useState(true);
+  const setActiveScene = usePlayerStore((state) => state.setActiveScene);
+  const setCurrentTime = usePlayerStore((state) => state.setCurrentTime);
+  const currentTime = usePlayerStore((state) => state.currentTime);
+  const isPlaying = usePlayerStore((state) => state.isPlaying);
+  const play = usePlayerStore((state) => state.play);
+  const pause = usePlayerStore((state) => state.pause);
+  const toggle = usePlayerStore((state) => state.toggle);
+  const scene = plan.scenes[sceneIndex] ?? plan.scenes[0];
+  const displayScene = useMemo(() => {
+    if (showSubtitles) return scene;
+    return {...scene, subtitle_config: {...scene.subtitle_config, enabled: false}};
+  }, [scene, showSubtitles]);
+  const stepTimes = useMemo(() => buildStepTimes(scene), [scene]);
+  const speakerScript = useMemo(() => narrationForSpeaker(scene), [scene]);
+  const stageAspect = plan.global_settings.resolution.width / plan.global_settings.resolution.height;
+
+  useEffect(() => {
+    setActiveScene(scene.scene_id);
+    setStepIndex(0);
+    setCurrentTime(0);
+  }, [scene.scene_id, setActiveScene, setCurrentTime]);
+
+  useEffect(() => {
+    const target = stepTimes[Math.min(stepIndex, stepTimes.length - 1)] ?? 0;
+    setCurrentTime(target);
+  }, [stepIndex, stepTimes, setCurrentTime]);
+
+  useEffect(() => {
+    if (!isPlaying) return;
+    const duration = sceneDuration(scene);
+    if (currentTime < duration - 0.08) return;
+    if (sceneIndex >= plan.scenes.length - 1) {
+      pause();
+      return;
+    }
+    setSceneIndex((value) => value + 1);
+    setStepIndex(0);
+    window.requestAnimationFrame(() => play());
+  }, [currentTime, isPlaying, pause, plan.scenes.length, play, scene, sceneIndex]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target?.isContentEditable) return;
+      if (event.key === 'Escape') onClose();
+      if (event.key === ' ' || event.key === 'Enter' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        next();
+      }
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        prev();
+      }
+    };
+    window.addEventListener('keydown', onKey, {capture: true});
+    return () => window.removeEventListener('keydown', onKey, {capture: true} as EventListenerOptions);
+  });
+
+  const next = () => {
+    if (stepIndex < stepTimes.length - 1) {
+      setStepIndex((value) => value + 1);
+      return;
+    }
+    if (sceneIndex < plan.scenes.length - 1) {
+      setSceneIndex((value) => value + 1);
+    }
+  };
+
+  const prev = () => {
+    if (stepIndex > 0) {
+      setStepIndex((value) => value - 1);
+      return;
+    }
+    if (sceneIndex > 0) {
+      const prevScene = plan.scenes[sceneIndex - 1];
+      setSceneIndex((value) => value - 1);
+      setStepIndex(buildStepTimes(prevScene).length - 1);
+    }
+  };
+
+  const progress = `${sceneIndex + 1}/${plan.scenes.length} · step ${stepIndex + 1}/${stepTimes.length}`;
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-black text-white">
+      <div className="absolute left-5 top-4 z-20 flex items-center gap-2 rounded-2xl border border-white/10 bg-black/55 px-4 py-3 backdrop-blur">
+        <div>
+          <div className="text-sm font-black">{plan.global_settings.project_name}</div>
+          <div className="text-xs text-white/50">{progress} · {secondsLabel(currentTime)} / {secondsLabel(sceneDuration(scene))}</div>
+        </div>
+      </div>
+      <div className="absolute right-5 top-4 z-20 flex gap-2" data-no-step>
+        <Button onClick={toggle}>{isPlaying ? <Pause size={16} className="mr-2 inline" /> : <Play size={16} className="mr-2 inline" />}{isPlaying ? '暂停音频' : '播放音频'}</Button>
+        <Button onClick={() => setShowSubtitles((value) => !value)}>{showSubtitles ? <Captions size={16} className="mr-2 inline" /> : <CaptionsOff size={16} className="mr-2 inline" />}{showSubtitles ? '字幕开' : '字幕关'}</Button>
+        <Button onClick={onClose}><X size={16} className="mr-2 inline" />退出</Button>
+      </div>
+      <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center px-8 pb-6 pt-24">
+        <button className="absolute inset-0 z-0" onClick={next} aria-label="下一步" />
+        <div className="relative z-10" style={{width: `min(92vw, 1500px, calc((100vh - 20rem) * ${stageAspect}))`}}>
+          <ScenePlayer projectId={projectId} scene={displayScene} settings={plan.global_settings} />
+        </div>
+      </div>
+      <div className="relative z-20 shrink-0 border-t border-white/10 bg-black/88 px-6 py-3 backdrop-blur" data-no-step>
+        <div className="mx-auto mb-3 max-w-6xl rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
+          <div className="mb-1 flex items-center justify-between gap-3">
+            <span className="text-xs font-black uppercase tracking-[0.22em] text-[var(--accent)]">Speaker Script</span>
+            <span className="text-xs text-white/35">{scene.scene_title}</span>
+          </div>
+          <div className="max-h-20 overflow-y-auto text-sm leading-6 text-white/78">
+            {speakerScript}
+          </div>
+        </div>
+        <div className="mb-2 flex justify-center gap-3 text-xs text-white/45">
+          <span>Space / → 下一动效或下一分镜</span>
+          <span>← 返回</span>
+          <span>Esc 退出</span>
+        </div>
+        <div className="flex items-center gap-5 overflow-x-auto whitespace-nowrap text-xs">
+          {plan.scenes.map((item, index) => (
+            <button
+              key={item.scene_id}
+              className={`group flex max-w-[260px] items-center gap-2 border px-3 py-2 text-left transition ${index === sceneIndex ? 'border-[var(--accent)] text-white' : 'border-transparent text-white/45 hover:text-white/80'}`}
+              onClick={() => {
+                setSceneIndex(index);
+                setStepIndex(0);
+              }}
+            >
+              <span className="font-mono text-[var(--accent)]">{String(index + 1).padStart(2, '0')}</span>
+              <span className="truncate">{item.scene_title}</span>
+              {index === sceneIndex ? <span className="ml-1 tracking-[0.18em] text-[var(--accent)]">{Array.from({length: stepTimes.length}).map((_, dot) => dot === stepIndex ? '●' : '○').join('')}</span> : null}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function buildStepTimes(scene: Plan['scenes'][number]) {
+  const duration = sceneDuration(scene);
+  const starts = scene.narration_segments.map((segment) => Number(segment.start_seconds ?? 0)).filter((value) => value >= 0 && value < duration);
+  const merged = Array.from(new Set([0, ...starts, Math.max(0, duration - 0.03)])).sort((a, b) => a - b);
+  return merged.length ? merged : [0, duration];
+}
+
+function narrationForSpeaker(scene: Plan['scenes'][number]) {
+  const text = scene.narration_text?.trim();
+  if (text) return text;
+  return scene.narration_segments.map((segment) => segment.voiceover_text).filter(Boolean).join('\n');
+}

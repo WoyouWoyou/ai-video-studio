@@ -1,0 +1,11 @@
+[project]
+name = "ai-video-studio-backend"
+version = "0.1.0"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "slow: tests that call external CLIs or providers",
+]
+

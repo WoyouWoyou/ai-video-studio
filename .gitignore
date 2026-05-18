@@ -1,0 +1,14 @@
+.DS_Store
+.env
+node_modules/
+dist/
+build/
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.tsbuildinfo
+frontend/vite.config.js
+frontend/vite.config.d.ts
+studio-projects/*
+!studio-projects/.gitkeep

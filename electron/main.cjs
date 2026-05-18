@@ -6,6 +6,7 @@ const path = require("node:path");
 
 let mainWindow = null;
 let backendProcess = null;
+let backendLogStream = null;
 
 const repoRoot = path.resolve(__dirname, "..");
 
@@ -72,8 +73,12 @@ function createUserEnvFile(userDataDir) {
 function startBackend(port) {
   const userDataDir = app.getPath("userData");
   const projectsDir = path.join(userDataDir, "studio-projects");
+  const logsDir = path.join(userDataDir, "logs");
   const envFile = createUserEnvFile(userDataDir);
   ensureDir(projectsDir);
+  ensureDir(logsDir);
+  backendLogStream = fs.createWriteStream(path.join(logsDir, "backend.log"), { flags: "a" });
+  writeBackendLog(`\n[desktop] ${new Date().toISOString()} starting backend on port ${port}`);
 
   const frontendDistDir = app.isPackaged
     ? path.join(process.resourcesPath, "frontend-dist")
@@ -95,6 +100,7 @@ function startBackend(port) {
 
   const backendBinary = packagedBackendPath();
   if (app.isPackaged && pathExists(backendBinary)) {
+    writeBackendLog(`[desktop] backend binary: ${backendBinary}`);
     backendProcess = spawn(backendBinary, [], {
       cwd: path.dirname(backendBinary),
       env: childEnv,
@@ -102,6 +108,7 @@ function startBackend(port) {
     });
   } else {
     const python = devPythonPath();
+    writeBackendLog(`[desktop] python backend: ${python}`);
     backendProcess = spawn(
       python,
       ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", String(port)],
@@ -113,13 +120,27 @@ function startBackend(port) {
     );
   }
 
-  backendProcess.stdout.on("data", (chunk) => console.log(`[backend] ${chunk}`.trim()));
-  backendProcess.stderr.on("data", (chunk) => console.error(`[backend] ${chunk}`.trim()));
+  backendProcess.stdout.on("data", (chunk) => {
+    const text = `[backend] ${chunk}`.trim();
+    console.log(text);
+    writeBackendLog(text);
+  });
+  backendProcess.stderr.on("data", (chunk) => {
+    const text = `[backend] ${chunk}`.trim();
+    console.error(text);
+    writeBackendLog(text);
+  });
   backendProcess.on("exit", (code, signal) => {
+    writeBackendLog(`[desktop] backend exited code=${code} signal=${signal || ""}`);
     if (code !== 0 && code !== null) {
       console.error(`Backend exited with code ${code}${signal ? ` (${signal})` : ""}`);
     }
   });
+}
+
+function writeBackendLog(message) {
+  const line = `${message}\n`;
+  if (backendLogStream) backendLogStream.write(line);
 }
 
 async function waitForBackend(port) {
@@ -178,6 +199,10 @@ app.on("window-all-closed", () => {
 app.on("before-quit", () => {
   if (backendProcess && !backendProcess.killed) {
     backendProcess.kill();
+  }
+  if (backendLogStream) {
+    backendLogStream.end();
+    backendLogStream = null;
   }
 });
 

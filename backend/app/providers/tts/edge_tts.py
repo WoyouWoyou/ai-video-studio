@@ -6,6 +6,7 @@ import importlib.util
 import asyncio
 import json
 from pathlib import Path
+from subprocess import CalledProcessError
 
 from app.core.word_timestamps import parse_edge_subtitles
 from app.providers.tts.base import TtsProvider, TtsResult
@@ -82,11 +83,12 @@ class EdgeTtsProvider(TtsProvider):
         if save_subtitles_path and generated_subtitles.exists():
             if generated_subtitles != save_subtitles_path:
                 shutil.copy2(generated_subtitles, save_subtitles_path)
+        word_timestamps = parse_edge_subtitles(save_subtitles_path) if save_subtitles_path else []
         return TtsResult(
             audio_path=output_path,
             subtitles_path=save_subtitles_path if save_subtitles_path and save_subtitles_path.exists() else None,
-            duration_seconds=_probe_duration(output_path),
-            word_timestamps=parse_edge_subtitles(save_subtitles_path) if save_subtitles_path else [],
+            duration_seconds=_probe_duration(output_path, word_timestamps, text),
+            word_timestamps=word_timestamps,
         )
 
     def _synthesize_with_python(
@@ -103,29 +105,36 @@ class EdgeTtsProvider(TtsProvider):
         if save_subtitles_path:
             save_subtitles_path.parent.mkdir(parents=True, exist_ok=True)
         asyncio.run(_python_edge_tts(text, output_path, voice, rate, pitch, volume, save_subtitles_path))
+        word_timestamps = parse_edge_subtitles(save_subtitles_path) if save_subtitles_path else []
         return TtsResult(
             audio_path=output_path,
             subtitles_path=save_subtitles_path if save_subtitles_path and save_subtitles_path.exists() else None,
-            duration_seconds=_probe_duration(output_path),
-            word_timestamps=parse_edge_subtitles(save_subtitles_path) if save_subtitles_path else [],
+            duration_seconds=_probe_duration(output_path, word_timestamps, text),
+            word_timestamps=word_timestamps,
         )
 
 
-def _probe_duration(path: Path) -> float:
-    out = subprocess.check_output(
-        [
-            "ffprobe",
-            "-v",
-            "error",
-            "-show_entries",
-            "format=duration",
-            "-of",
-            "default=noprint_wrappers=1:nokey=1",
-            str(path),
-        ],
-        text=True,
-    ).strip()
-    return round(float(out), 3)
+def _probe_duration(path: Path, word_timestamps=None, text: str = "") -> float:
+    try:
+        out = subprocess.check_output(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                str(path),
+            ],
+            text=True,
+        ).strip()
+        return round(float(out), 3)
+    except (FileNotFoundError, CalledProcessError, ValueError):
+        if word_timestamps:
+            return round(max(item.end for item in word_timestamps), 3)
+        # Finder-launched desktop apps may not inherit Homebrew's ffprobe path.
+        return round(max(1.0, len(text.strip()) / 4.2), 3)
 
 
 def _normalize_prosody(value: str) -> str:

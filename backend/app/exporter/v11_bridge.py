@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import shutil
+from html import escape
 from pathlib import Path
 
 from app.core.plan_schema import Plan, Scene
@@ -68,15 +69,16 @@ class V11Bridge:
     def _build_index_html(self, plan: Plan) -> str:
         scenes = []
         audio = []
-        for scene in plan.scenes:
+        for index, scene in enumerate(plan.scenes, start=1):
             start = scene.scene_start_seconds or 0
             duration = scene.scene_duration_seconds or 3
+            safe_scene_id = safe_dom_id(scene.scene_id)
             scenes.append(
-                f'<iframe class="clip scene-frame" src="scenes/{scene.scene_id}.html" data-start="{start}" data-duration="{duration}" data-track-index="1"></iframe>'
+                f'<iframe id="scene-frame-{index}-{safe_scene_id}" class="clip scene-frame" src="scenes/{escape(scene.scene_id, quote=True)}.html" data-start="{start}" data-duration="{duration}" data-track-index="1"></iframe>'
             )
             if scene.audio.asset_path:
                 audio.append(
-                    f'<audio class="clip" src="{scene.audio.asset_path}" data-start="{start}" data-duration="{duration}" data-track-index="9"></audio>'
+                    f'<audio id="scene-audio-{index}-{safe_scene_id}" class="clip" src="{escape(scene.audio.asset_path, quote=True)}" data-start="{start}" data-duration="{duration}" data-track-index="9"></audio>'
                 )
         settings = plan.global_settings
         total_duration = float(settings.total_duration_seconds or sum((scene.scene_duration_seconds or 3) for scene in plan.scenes) or 3)
@@ -120,6 +122,11 @@ class V11Bridge:
   </script>
 </body>
 </html>"""
+
+
+def safe_dom_id(value: str) -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9_-]+", "-", value).strip("-")
+    return cleaned or "scene"
 
 
 def inject_export_subtitles(html: str, scene: Scene) -> str:

@@ -4,6 +4,7 @@ from app.providers.html.registry import HtmlRegistry
 
 def test_bridge_materializes_index(store, tmp_path):
     plan = store.create_project("Bridge", "horizontal")
+    plan.scenes[0].audio.asset_path = "assets/audio/scene-01.mp3"
     bridge = V11Bridge(HtmlRegistry())
     out = bridge.materialize_export_project(plan, store.project_dir(plan.global_settings.project_id), tmp_path / "export")
     assert (out / "index.html").exists()
@@ -11,7 +12,9 @@ def test_bridge_materializes_index(store, tmp_path):
     index = (out / "index.html").read_text(encoding="utf-8")
     assert 'data-start="0"' in index
     assert 'window.__timelines' in index
+    assert 'id="scene-frame-1-' in index
     assert 'class="clip scene-frame"' in index
+    assert 'id="scene-audio-1-' in index
 
 
 def test_bridge_rebuilds_export_subtitles_from_current_scene(store, tmp_path):

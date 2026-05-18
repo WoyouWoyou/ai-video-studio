@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import re
 import shlex
 import shutil
@@ -53,6 +54,7 @@ class HyperframesRunner:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             cwd=str(self.cwd) if self.cwd else None,
+            env=self._render_env(),
         )
         stderr_parts: list[str] = []
         assert proc.stdout is not None
@@ -93,6 +95,14 @@ class HyperframesRunner:
         if self.settings.resolved_hyperframes_repo_dir.exists() and shutil.which("bun"):
             return self.settings.resolved_hyperframes_repo_dir
         return None
+
+    def _render_env(self) -> dict[str, str]:
+        env = os.environ.copy()
+        # Desktop shells can inherit experimental producer flags. Streaming
+        # encode is fast, but iframe/screenshot compositions are more reliable
+        # through the classic capture-then-encode path.
+        env["PRODUCER_ENABLE_STREAMING_ENCODE"] = "false"
+        return env
 
 
 def _parse_progress(text: str) -> int:

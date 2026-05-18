@@ -3,10 +3,12 @@
 node_modules/
 dist/
 build/
+release/
 .venv/
 __pycache__/
 .pytest_cache/
 *.pyc
+*.spec
 *.tsbuildinfo
 frontend/vite.config.js
 frontend/vite.config.d.ts

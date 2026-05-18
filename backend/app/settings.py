@@ -1,4 +1,5 @@
 from functools import lru_cache
+import os
 from pathlib import Path
 from typing import Literal
 
@@ -11,6 +12,9 @@ def app_root() -> Path:
 
 
 def settings_env_file() -> Path:
+    desktop_env_file = os.getenv("AI_VIDEO_STUDIO_ENV_FILE", "").strip()
+    if desktop_env_file:
+        return Path(desktop_env_file).expanduser().resolve()
     return app_root() / ".env"
 
 
@@ -22,6 +26,7 @@ class AppSettings(BaseSettings):
     edge_tts_scripts_dir: Path = Path("../skills/edge-tts/scripts")
     hyperframes_repo_dir: Path = Path("../hyperframes_case/hyperframes")
     hyperframes_bin: str = ""
+    frontend_dist_dir: Path = Path("./frontend/dist")
     hyperframes_default_quality: Literal["draft", "standard", "high"] = "standard"
     hyperframes_default_fps: int = 30
     cors_origins: str = "http://localhost:5173"
@@ -52,6 +57,10 @@ class AppSettings(BaseSettings):
     @property
     def resolved_hyperframes_repo_dir(self) -> Path:
         return self._resolve(self.hyperframes_repo_dir)
+
+    @property
+    def resolved_frontend_dist_dir(self) -> Path:
+        return self._resolve(self.frontend_dist_dir)
 
     @property
     def cors_origin_list(self) -> list[str]:

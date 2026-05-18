@@ -32,6 +32,27 @@ make dev
 
 Open `http://localhost:5173`.
 
+## Desktop packaging
+
+This branch includes an Electron shell for local desktop distribution. The desktop app starts a local FastAPI backend, serves the built frontend from that backend, and stores runtime data under the user's app-data directory instead of this source tree.
+
+```bash
+cd ai-video-studio
+ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ npm install
+cd backend && python3 -m venv .venv && .venv/bin/python -m pip install -r requirements.txt
+cd ..
+npm run desktop:dist:mac
+```
+
+The macOS artifact is written to `release/`. The Windows target is configured as `npm run desktop:dist:win`, but it should be built on Windows or a CI runner with the required Windows packaging toolchain.
+
+Desktop runtime notes:
+
+- AI keys are saved to the desktop app's user-data `.env`, not committed source files.
+- Projects are saved under the desktop app's user-data `studio-projects` directory.
+- Export still needs FFmpeg and a usable HyperFrames command on the user's machine unless those are bundled separately.
+- Edge TTS still needs the configured TTS runtime path unless we later bundle that Node script and its dependencies.
+
 ## Notes
 
 Runtime project data is stored under `studio-projects/<project_id>/` and ignored by git. The MVP starts from blank projects only, matching the implementation plan.

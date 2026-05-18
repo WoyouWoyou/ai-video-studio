@@ -1,5 +1,6 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api import export, html_render, image, overlays, projects, providers, scenes, script, settings as settings_api, subtitles, timing, tts, uploads
@@ -40,6 +41,23 @@ def create_app() -> FastAPI:
     @app.get("/api/health")
     def health():
         return {"ok": True}
+
+    frontend_dist_dir = settings.resolved_frontend_dist_dir
+    frontend_index = frontend_dist_dir / "index.html"
+    if frontend_index.exists():
+        frontend_assets_dir = frontend_dist_dir / "assets"
+        if frontend_assets_dir.exists():
+            app.mount("/assets", StaticFiles(directory=frontend_assets_dir), name="frontend-assets")
+
+        @app.get("/", include_in_schema=False)
+        def frontend_root():
+            return FileResponse(frontend_index)
+
+        @app.get("/{full_path:path}", include_in_schema=False)
+        def frontend_spa_fallback(full_path: str):
+            if full_path.startswith(("api/", "static/", "assets/")):
+                raise HTTPException(status_code=404)
+            return FileResponse(frontend_index)
 
     return app
 

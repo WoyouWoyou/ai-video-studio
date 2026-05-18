@@ -17,7 +17,7 @@ router = APIRouter(tags=["export"])
 def submit_export(pid: str, payload: ExportRequest, background_tasks: BackgroundTasks, store: PlanStore = Depends(get_plan_store), html=Depends(get_html_registry)):
     hyperframes = HyperframesRunner(get_settings())
     if not hyperframes.is_available():
-        raise ProviderUnavailableError("HyperFrames dependencies are not available")
+        raise ProviderUnavailableError(hyperframes.dependency_message())
     runner = ExportRunner(store, V11Bridge(html), hyperframes)
     job = runner.submit(pid, payload.scene_ids, payload.quality)
     background_tasks.add_task(runner.run, job.job_id, payload.scene_ids, payload.quality)

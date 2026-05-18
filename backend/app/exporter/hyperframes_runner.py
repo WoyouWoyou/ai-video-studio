@@ -19,7 +19,31 @@ class HyperframesRunner:
         self.cwd = self._resolve_cwd()
 
     def is_available(self) -> bool:
-        return shutil.which("node") is not None and shutil.which("ffmpeg") is not None
+        return not self.missing_dependencies()
+
+    def missing_dependencies(self) -> list[str]:
+        missing: list[str] = []
+        if shutil.which("ffmpeg") is None:
+            missing.append("ffmpeg")
+        if self.settings.hyperframes_bin.strip():
+            cmd = shlex.split(self.settings.hyperframes_bin)
+            executable = cmd[0] if cmd else ""
+            if not executable or shutil.which(executable) is None:
+                missing.append(executable or "HYPERFRAMES_BIN")
+            return missing
+        if self.settings.resolved_hyperframes_repo_dir.exists() and shutil.which("bun") is not None:
+            return missing
+        if shutil.which("node") is None:
+            missing.append("node")
+        if shutil.which("npx") is None:
+            missing.append("npx")
+        return missing
+
+    def dependency_message(self) -> str:
+        missing = self.missing_dependencies()
+        if not missing:
+            return "HyperFrames dependencies are available"
+        return "HyperFrames dependencies are not available: missing " + ", ".join(missing)
 
     async def render(self, export_dir: Path, output_mp4: Path, fps: int = 30, quality: str = "standard", on_progress: Callable[[int, str], None] | None = None) -> Path:
         output_mp4.parent.mkdir(parents=True, exist_ok=True)

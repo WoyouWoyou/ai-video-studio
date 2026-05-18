@@ -83,6 +83,7 @@ function startBackend(port) {
   const frontendDistDir = app.isPackaged
     ? path.join(process.resourcesPath, "frontend-dist")
     : path.join(repoRoot, "frontend", "dist");
+  const runtimePath = buildDesktopPath(process.env.PATH || "");
 
   const childEnv = {
     ...process.env,
@@ -95,8 +96,10 @@ function startBackend(port) {
     EDGE_TTS_SCRIPTS_DIR: app.isPackaged
       ? path.join(process.resourcesPath, "edge-tts-scripts")
       : path.resolve(repoRoot, "..", "skills", "edge-tts", "scripts"),
+    PATH: runtimePath,
     CORS_ORIGINS: `http://127.0.0.1:${port},http://localhost:${port}`,
   };
+  writeBackendLog(`[desktop] PATH=${runtimePath}`);
 
   const backendBinary = packagedBackendPath();
   if (app.isPackaged && pathExists(backendBinary)) {
@@ -141,6 +144,22 @@ function startBackend(port) {
 function writeBackendLog(message) {
   const line = `${message}\n`;
   if (backendLogStream) backendLogStream.write(line);
+}
+
+function buildDesktopPath(currentPath) {
+  const commonBins = [
+    "/opt/homebrew/bin",
+    "/opt/homebrew/sbin",
+    "/usr/local/bin",
+    "/usr/local/sbin",
+    "/opt/local/bin",
+    "/usr/bin",
+    "/bin",
+    "/usr/sbin",
+    "/sbin",
+  ];
+  const existing = currentPath.split(path.delimiter).filter(Boolean);
+  return [...new Set([...commonBins, ...existing])].join(path.delimiter);
 }
 
 async function waitForBackend(port) {

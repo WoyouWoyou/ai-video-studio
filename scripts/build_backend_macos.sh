@@ -23,5 +23,7 @@ cd "$BACKEND_DIR"
   --collect-all pydantic \
   --collect-all pydantic_settings \
   --collect-all httpx \
+  --collect-all edge_tts \
+  --collect-all aiohttp \
   --hidden-import dotenv \
   --hidden-import aiofiles

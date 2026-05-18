@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import importlib.util
+import asyncio
+import json
 from pathlib import Path
 
 from app.core.word_timestamps import parse_edge_subtitles
@@ -16,9 +19,31 @@ class EdgeTtsProvider(TtsProvider):
         self.script_path = scripts_dir / "tts-converter.js"
 
     def is_available(self) -> bool:
-        return shutil.which("node") is not None and self.script_path.exists()
+        return self._node_is_available() or self._python_edge_tts_is_available()
 
     def synthesize(
+        self,
+        text: str,
+        output_path: Path,
+        voice: str,
+        rate: str,
+        pitch: str,
+        volume: str,
+        save_subtitles_path: Path | None = None,
+    ) -> TtsResult:
+        if self._node_is_available():
+            return self._synthesize_with_node(text, output_path, voice, rate, pitch, volume, save_subtitles_path)
+        if self._python_edge_tts_is_available():
+            return self._synthesize_with_python(text, output_path, voice, rate, pitch, volume, save_subtitles_path)
+        raise RuntimeError("edge-tts is not available. Install Node scripts or the Python edge-tts package.")
+
+    def _node_is_available(self) -> bool:
+        return shutil.which("node") is not None and self.script_path.exists()
+
+    def _python_edge_tts_is_available(self) -> bool:
+        return importlib.util.find_spec("edge_tts") is not None
+
+    def _synthesize_with_node(
         self,
         text: str,
         output_path: Path,
@@ -64,6 +89,27 @@ class EdgeTtsProvider(TtsProvider):
             word_timestamps=parse_edge_subtitles(save_subtitles_path) if save_subtitles_path else [],
         )
 
+    def _synthesize_with_python(
+        self,
+        text: str,
+        output_path: Path,
+        voice: str,
+        rate: str,
+        pitch: str,
+        volume: str,
+        save_subtitles_path: Path | None = None,
+    ) -> TtsResult:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        if save_subtitles_path:
+            save_subtitles_path.parent.mkdir(parents=True, exist_ok=True)
+        asyncio.run(_python_edge_tts(text, output_path, voice, rate, pitch, volume, save_subtitles_path))
+        return TtsResult(
+            audio_path=output_path,
+            subtitles_path=save_subtitles_path if save_subtitles_path and save_subtitles_path.exists() else None,
+            duration_seconds=_probe_duration(output_path),
+            word_timestamps=parse_edge_subtitles(save_subtitles_path) if save_subtitles_path else [],
+        )
+
 
 def _probe_duration(path: Path) -> float:
     out = subprocess.check_output(
@@ -85,4 +131,58 @@ def _probe_duration(path: Path) -> float:
 def _normalize_prosody(value: str) -> str:
     if not value or value in {"+0Hz", "0Hz", "+0"}:
         return "default"
+    return value
+
+
+async def _python_edge_tts(
+    text: str,
+    output_path: Path,
+    voice: str,
+    rate: str,
+    pitch: str,
+    volume: str,
+    save_subtitles_path: Path | None,
+) -> None:
+    import edge_tts
+
+    communicate = edge_tts.Communicate(
+        text,
+        voice,
+        rate=_normalize_python_rate(rate),
+        pitch=_normalize_python_pitch(pitch),
+        volume=_normalize_python_volume(volume),
+        boundary="WordBoundary",
+    )
+    word_events: list[dict] = []
+    with output_path.open("wb") as audio_file:
+        async for message in communicate.stream():
+            if message["type"] == "audio":
+                audio_file.write(message["data"])
+            elif message["type"] == "WordBoundary":
+                word_events.append(
+                    {
+                        "text": message.get("text", ""),
+                        "offset": message.get("offset", 0),
+                        "duration": message.get("duration", 0),
+                    }
+                )
+    if save_subtitles_path:
+        save_subtitles_path.write_text(json.dumps(word_events, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _normalize_python_rate(value: str) -> str:
+    if not value or value == "default":
+        return "+0%"
+    return value
+
+
+def _normalize_python_pitch(value: str) -> str:
+    if not value or value == "default":
+        return "+0Hz"
+    return value
+
+
+def _normalize_python_volume(value: str) -> str:
+    if not value or value == "default":
+        return "+0%"
     return value

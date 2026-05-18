@@ -96,7 +96,10 @@ export function BackgroundPanel({projectId, scene}: {projectId: string; scene: S
             </Select>
             <p className="mt-2 text-xs leading-5 text-white/35">{templateDescription(selectedLocalTemplate)}</p>
           </div>
-          <Button onClick={() => saveNow().then(() => renderHtml(projectId, scene.scene_id, {layout: selectedLocalTemplate})).then(() => load(projectId)).then(() => setToast('本地模板已应用'))}>应用本地模板</Button>
+          <Button onClick={() => saveNow().then(() => renderHtml(projectId, scene.scene_id, {layout: selectedLocalTemplate})).then((result) => {
+            notifyHtmlUpdated(projectId, scene.scene_id, result.html);
+            return load(projectId);
+          }).then(() => setToast('本地模板已应用'))}>应用本地模板</Button>
           <div className="rounded-2xl border border-white/10 bg-white/5 p-3">
             <div className="mb-1 text-sm font-black">AI 生成 HTML（html-ppt skill）</div>
             <p className="mb-3 text-xs leading-5 text-white/45">下面是发给大模型的“设计约束”：画布会明确指定为 {resolutionLabel}，主题决定视觉风格，布局决定信息组织，动画决定内容如何按口播节奏出现。</p>
@@ -152,7 +155,10 @@ export function BackgroundPanel({projectId, scene}: {projectId: string; scene: S
                   setAiBusy(true);
                   saveNow()
                     .then(() => generateAiHtml(projectId, scene.scene_id, {theme: aiTheme, layout: aiLayout, animation: aiAnimation, extra_prompt: finalPrompt, model: aiModel || null}))
-                    .then((result) => setToast(result.fallback ? `AI HTML 生成失败，已生成章节兜底模板：${result.message}` : 'AI HTML 已生成'))
+                    .then((result) => {
+                      notifyHtmlUpdated(projectId, scene.scene_id, result.html);
+                      setToast(result.fallback ? `AI HTML 生成失败，已生成章节兜底模板：${result.message}` : 'AI HTML 已生成，预览已刷新');
+                    })
                     .then(() => load(projectId))
                     .catch((error) => setToast(error.response?.data?.message ?? 'AI HTML 生成失败'))
                     .finally(() => setAiBusy(false));
@@ -194,6 +200,17 @@ export function BackgroundPanel({projectId, scene}: {projectId: string; scene: S
       )}
     </div>
   );
+}
+
+function notifyHtmlUpdated(projectId: string, sceneId: string, html: string) {
+  window.dispatchEvent(new CustomEvent('studio-html-updated', {
+    detail: {
+      projectId,
+      sceneId,
+      html,
+      revision: Date.now(),
+    },
+  }));
 }
 
 function VisualTimelineEditor({

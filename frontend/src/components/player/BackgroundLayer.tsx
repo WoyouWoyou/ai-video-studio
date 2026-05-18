@@ -6,13 +6,18 @@ import {sceneDuration} from '../../lib/timing';
 
 export function BackgroundLayer({projectId, scene, width, height, currentTime}: {projectId: string; scene: Scene; width: number; height: number; currentTime: number}) {
   const [html, setHtml] = useState('');
+  const [htmlRevision, setHtmlRevision] = useState(0);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   useEffect(() => {
     let alive = true;
     if (scene.background.type === 'html') {
       getHtml(projectId, scene.scene_id)
         .then(async (res) => res.html || (await renderHtml(projectId, scene.scene_id)).html)
-        .then((value) => { if (alive) setHtml(value); })
+        .then((value) => {
+          if (!alive) return;
+          setHtml(value);
+          setHtmlRevision((revision) => revision + 1);
+        })
         .catch(() => setHtml(''));
     }
     return () => { alive = false; };
@@ -30,8 +35,19 @@ export function BackgroundLayer({projectId, scene, width, height, currentTime}: 
   ]);
 
   useEffect(() => {
+    const handleHtmlUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<{projectId: string; sceneId: string; html?: string; revision?: number}>).detail;
+      if (detail?.projectId !== projectId || detail.sceneId !== scene.scene_id) return;
+      setHtml(detail.html ?? '');
+      setHtmlRevision(detail.revision ?? Date.now());
+    };
+    window.addEventListener('studio-html-updated', handleHtmlUpdated);
+    return () => window.removeEventListener('studio-html-updated', handleHtmlUpdated);
+  }, [projectId, scene.scene_id]);
+
+  useEffect(() => {
     syncIframeTime();
-  }, [currentTime, html, scene.background.html?.design?.visual_timeline]);
+  }, [currentTime, html, htmlRevision, scene.background.html?.design?.visual_timeline]);
 
   const syncIframeTime = () => {
     iframeRef.current?.contentWindow?.postMessage({type: 'studio:set-time', time: currentTime}, '*');
@@ -42,7 +58,7 @@ export function BackgroundLayer({projectId, scene, width, height, currentTime}: 
     const src = assetUrl(projectId, scene.background.image?.asset_path);
     return src ? <img className="absolute inset-0 h-full w-full object-cover" src={src} alt="" /> : <EmptyBackground />;
   }
-  return html ? <iframe ref={iframeRef} className="absolute left-0 top-0 border-0 bg-white" style={{width, height}} srcDoc={html} sandbox="allow-scripts allow-same-origin" onLoad={syncIframeTime} /> : <EmptyBackground />;
+  return html ? <iframe key={`${scene.scene_id}-${htmlRevision}`} ref={iframeRef} className="absolute left-0 top-0 border-0 bg-white" style={{width, height}} srcDoc={html} sandbox="allow-scripts allow-same-origin" onLoad={syncIframeTime} /> : <EmptyBackground />;
 }
 
 function syncIframeDom(iframe: HTMLIFrameElement | null, time: number, duration: number, scene: Scene) {

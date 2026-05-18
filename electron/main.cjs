@@ -87,6 +87,9 @@ function startBackend(port) {
     AI_VIDEO_STUDIO_ENV_FILE: envFile,
     STUDIO_PROJECTS_DIR: projectsDir,
     FRONTEND_DIST_DIR: frontendDistDir,
+    EDGE_TTS_SCRIPTS_DIR: app.isPackaged
+      ? path.join(process.resourcesPath, "edge-tts-scripts")
+      : path.resolve(repoRoot, "..", "skills", "edge-tts", "scripts"),
     CORS_ORIGINS: `http://127.0.0.1:${port},http://localhost:${port}`,
   };
 

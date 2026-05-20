@@ -97,10 +97,13 @@ export function PresentationMode({projectId, plan, onClose}: {projectId: string;
   };
 
   const jumpToScene = (index: number) => {
-    pause();
-    setPlaybackMode('manual');
     setSceneIndex(index);
     setStepIndex(0);
+    if (playbackMode === 'auto') {
+      window.requestAnimationFrame(() => play());
+    } else {
+      pause();
+    }
   };
 
   const progress = `${sceneIndex + 1}/${plan.scenes.length} · step ${stepIndex + 1}/${stepTimes.length}`;

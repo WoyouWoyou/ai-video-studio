@@ -139,6 +139,7 @@ export function PresentationMode({projectId, plan, onClose}: {projectId: string;
       <div className="absolute left-5 top-4 z-20 flex items-center gap-2 rounded-2xl border border-white/10 bg-black/55 px-4 py-3 backdrop-blur">
         <div>
           <div className="text-sm font-black">{plan.global_settings.project_name}</div>
+          <div className="mt-0.5 text-[10px] font-black uppercase tracking-[0.18em] text-[var(--accent)]">猫咪认真AI</div>
           <div className="text-xs text-white/50">{progress} · {secondsLabel(currentTime)} / {secondsLabel(sceneDuration(scene))}</div>
         </div>
       </div>

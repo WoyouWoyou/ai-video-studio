@@ -30,7 +30,7 @@ export function TopBar({
         <div className="grid h-9 w-9 place-items-center rounded-2xl bg-[var(--accent)] text-black"><Sparkles size={18} /></div>
         <div>
           <div className="text-sm font-black">AI Video Studio</div>
-          <div className="text-xs text-white/45">分镜级视频工作台</div>
+          <div className="text-xs text-white/45">猫咪认真AI · 分镜级视频工作台</div>
         </div>
       </div>
       <div className="text-center">

@@ -54,6 +54,7 @@ export function ProjectList() {
         <div className="mb-10 flex flex-col gap-6 md:flex-row md:items-start md:justify-between">
           <div>
             <div className="text-sm font-black uppercase tracking-[.3em] text-[var(--accent)]">AI Video Studio</div>
+            <div className="mt-3 inline-flex rounded-full border border-white/10 bg-white/[0.06] px-3 py-1 text-xs font-black tracking-[0.18em] text-white/55">猫咪认真AI 出品</div>
             <h1 className="mt-4 max-w-3xl font-display text-6xl font-black leading-[.95]">分镜级 AI 视频工作台</h1>
             <p className="mt-5 max-w-2xl text-white/58">新建空白项目，逐个分镜生成背景、配音、字幕和半透明 MG 动画，最终用 HyperFrames 一次导出。</p>
           </div>

@@ -27,6 +27,7 @@ export function PresentationMode({projectId, plan, onClose}: {projectId: string;
     return {...scene, subtitle_config: {...scene.subtitle_config, enabled: false}};
   }, [scene, showSubtitles]);
   const stepTimes = useMemo(() => buildStepTimes(scene), [scene]);
+  const displayStepIndex = stepIndexForTime(stepTimes, currentTime);
   const speakerScript = useMemo(() => narrationForSpeaker(scene), [scene]);
   const stageAspect = plan.global_settings.resolution.width / plan.global_settings.resolution.height;
 
@@ -131,7 +132,7 @@ export function PresentationMode({projectId, plan, onClose}: {projectId: string;
     pause();
   };
 
-  const progress = `${sceneIndex + 1}/${plan.scenes.length} · step ${stepIndex + 1}/${stepTimes.length}`;
+  const progress = `${sceneIndex + 1}/${plan.scenes.length} · step ${displayStepIndex + 1}/${stepTimes.length}`;
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-black text-white">
@@ -187,7 +188,7 @@ export function PresentationMode({projectId, plan, onClose}: {projectId: string;
             >
               <span className="font-mono text-[var(--accent)]">{String(index + 1).padStart(2, '0')}</span>
               <span className="truncate">{item.scene_title}</span>
-              {index === sceneIndex ? <span className="ml-1 tracking-[0.18em] text-[var(--accent)]">{Array.from({length: stepTimes.length}).map((_, dot) => dot === stepIndex ? '●' : '○').join('')}</span> : null}
+              {index === sceneIndex ? <span className="ml-1 tracking-[0.18em] text-[var(--accent)]">{Array.from({length: stepTimes.length}).map((_, dot) => dot === displayStepIndex ? '●' : '○').join('')}</span> : null}
             </button>
           ))}
         </div>
@@ -198,7 +199,12 @@ export function PresentationMode({projectId, plan, onClose}: {projectId: string;
 
 function buildStepTimes(scene: Plan['scenes'][number]) {
   const duration = sceneDuration(scene);
-  const starts = scene.narration_segments.map((segment) => Number(segment.start_seconds ?? 0)).filter((value) => value >= 0 && value < duration);
+  const visualTimeline = scene.background.html?.design?.visual_timeline;
+  const visualStarts = Array.isArray(visualTimeline)
+    ? visualTimeline.map((item) => Number(item.start_seconds ?? 0)).filter((value) => Number.isFinite(value))
+    : [];
+  const narrationStarts = scene.narration_segments.map((segment) => Number(segment.start_seconds ?? 0)).filter((value) => Number.isFinite(value));
+  const starts = [...visualStarts, ...narrationStarts].filter((value) => value >= 0 && value < duration).map((value) => Math.round(value * 100) / 100);
   const merged = Array.from(new Set([0, ...starts, Math.max(0, duration - 0.03)])).sort((a, b) => a - b);
   return merged.length ? merged : [0, duration];
 }

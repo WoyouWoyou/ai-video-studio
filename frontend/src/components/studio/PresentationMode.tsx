@@ -126,9 +126,10 @@ export function PresentationMode({projectId, plan, onClose}: {projectId: string;
         >
           {playbackMode === 'manual' ? <MousePointerClick size={16} className="mr-2 inline" /> : <Timer size={16} className="mr-2 inline" />}
           {playbackMode === 'manual' ? '手动播放' : '自动播放'}
+          <StatusPill active={playbackMode === 'auto'} />
         </Button>
-        <Button onClick={toggle}>{isPlaying ? <Pause size={16} className="mr-2 inline" /> : <Play size={16} className="mr-2 inline" />}{isPlaying ? '暂停音频' : '播放音频'}</Button>
-        <Button onClick={() => setShowSubtitles((value) => !value)}>{showSubtitles ? <Captions size={16} className="mr-2 inline" /> : <CaptionsOff size={16} className="mr-2 inline" />}{showSubtitles ? '字幕开' : '字幕关'}</Button>
+        <Button onClick={toggle}>{isPlaying ? <Pause size={16} className="mr-2 inline" /> : <Play size={16} className="mr-2 inline" />}{isPlaying ? '暂停音频' : '播放音频'}<StatusPill active={isPlaying} /></Button>
+        <Button onClick={() => setShowSubtitles((value) => !value)}>{showSubtitles ? <Captions size={16} className="mr-2 inline" /> : <CaptionsOff size={16} className="mr-2 inline" />}{showSubtitles ? '字幕开' : '字幕关'}<StatusPill active={showSubtitles} /></Button>
         <Button onClick={onClose}><X size={16} className="mr-2 inline" />退出</Button>
       </div>
       <div className="relative z-10 flex min-h-0 flex-1 items-center justify-center px-8 pb-6 pt-24">
@@ -181,4 +182,13 @@ function narrationForSpeaker(scene: Plan['scenes'][number]) {
   const text = scene.narration_text?.trim();
   if (text) return text;
   return scene.narration_segments.map((segment) => segment.voiceover_text).filter(Boolean).join('\n');
+}
+
+function StatusPill({active}: {active: boolean}) {
+  return (
+    <span className={`ml-2 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-black tracking-[0.12em] ${active ? 'border-emerald-300/30 bg-emerald-400/12 text-emerald-300' : 'border-red-300/30 bg-red-400/12 text-red-300'}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-emerald-300' : 'bg-red-300'}`} />
+      {active ? 'ON' : 'OFF'}
+    </span>
+  );
 }

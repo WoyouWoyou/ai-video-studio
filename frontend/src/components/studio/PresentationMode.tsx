@@ -13,6 +13,7 @@ export function PresentationMode({projectId, plan, onClose}: {projectId: string;
   const [showSubtitles, setShowSubtitles] = useState(true);
   const [playbackMode, setPlaybackMode] = useState<'manual' | 'auto'>('manual');
   const pendingAutoPlayRef = useRef(false);
+  const syncingStepFromTimeRef = useRef(false);
   const setActiveScene = usePlayerStore((state) => state.setActiveScene);
   const setCurrentTime = usePlayerStore((state) => state.setCurrentTime);
   const currentTime = usePlayerStore((state) => state.currentTime);
@@ -40,9 +41,20 @@ export function PresentationMode({projectId, plan, onClose}: {projectId: string;
   }, [scene.scene_id, setActiveScene, setCurrentTime, playbackMode, play]);
 
   useEffect(() => {
+    if (syncingStepFromTimeRef.current) {
+      syncingStepFromTimeRef.current = false;
+      return;
+    }
     const target = stepTimes[Math.min(stepIndex, stepTimes.length - 1)] ?? 0;
     setCurrentTime(target);
   }, [stepIndex, stepTimes, setCurrentTime]);
+
+  useEffect(() => {
+    const nextStepIndex = stepIndexForTime(stepTimes, currentTime);
+    if (nextStepIndex === stepIndex) return;
+    syncingStepFromTimeRef.current = true;
+    setStepIndex(nextStepIndex);
+  }, [currentTime, stepIndex, stepTimes]);
 
   useEffect(() => {
     if (!isPlaying) return;
@@ -189,6 +201,14 @@ function buildStepTimes(scene: Plan['scenes'][number]) {
   const starts = scene.narration_segments.map((segment) => Number(segment.start_seconds ?? 0)).filter((value) => value >= 0 && value < duration);
   const merged = Array.from(new Set([0, ...starts, Math.max(0, duration - 0.03)])).sort((a, b) => a - b);
   return merged.length ? merged : [0, duration];
+}
+
+function stepIndexForTime(stepTimes: number[], currentTime: number) {
+  let activeIndex = 0;
+  for (let index = 0; index < stepTimes.length; index += 1) {
+    if (currentTime + 0.03 >= stepTimes[index]) activeIndex = index;
+  }
+  return activeIndex;
 }
 
 function narrationForSpeaker(scene: Plan['scenes'][number]) {

@@ -1,4 +1,4 @@
-import {useEffect, useMemo, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {Captions, CaptionsOff, MousePointerClick, Pause, Play, Timer, X} from 'lucide-react';
 import type {Plan} from '../../types/plan';
 import {sceneDuration} from '../../lib/timing';
@@ -12,6 +12,7 @@ export function PresentationMode({projectId, plan, onClose}: {projectId: string;
   const [stepIndex, setStepIndex] = useState(0);
   const [showSubtitles, setShowSubtitles] = useState(true);
   const [playbackMode, setPlaybackMode] = useState<'manual' | 'auto'>('manual');
+  const pendingAutoPlayRef = useRef(false);
   const setActiveScene = usePlayerStore((state) => state.setActiveScene);
   const setCurrentTime = usePlayerStore((state) => state.setCurrentTime);
   const currentTime = usePlayerStore((state) => state.currentTime);
@@ -32,7 +33,11 @@ export function PresentationMode({projectId, plan, onClose}: {projectId: string;
     setActiveScene(scene.scene_id);
     setStepIndex(0);
     setCurrentTime(0);
-  }, [scene.scene_id, setActiveScene, setCurrentTime]);
+    if (pendingAutoPlayRef.current && playbackMode === 'auto') {
+      pendingAutoPlayRef.current = false;
+      window.requestAnimationFrame(() => play());
+    }
+  }, [scene.scene_id, setActiveScene, setCurrentTime, playbackMode, play]);
 
   useEffect(() => {
     const target = stepTimes[Math.min(stepIndex, stepTimes.length - 1)] ?? 0;
@@ -47,9 +52,9 @@ export function PresentationMode({projectId, plan, onClose}: {projectId: string;
       pause();
       return;
     }
+    pendingAutoPlayRef.current = true;
     setSceneIndex((value) => value + 1);
     setStepIndex(0);
-    window.requestAnimationFrame(() => play());
   }, [currentTime, isPlaying, pause, plan.scenes.length, play, playbackMode, scene, sceneIndex]);
 
   useEffect(() => {
@@ -97,13 +102,21 @@ export function PresentationMode({projectId, plan, onClose}: {projectId: string;
   };
 
   const jumpToScene = (index: number) => {
+    if (playbackMode === 'auto') {
+      setStepIndex(0);
+      if (index === sceneIndex) {
+        setCurrentTime(0);
+        window.requestAnimationFrame(() => play());
+        return;
+      }
+      pendingAutoPlayRef.current = true;
+      setSceneIndex(index);
+      return;
+    }
+    pendingAutoPlayRef.current = false;
     setSceneIndex(index);
     setStepIndex(0);
-    if (playbackMode === 'auto') {
-      window.requestAnimationFrame(() => play());
-    } else {
-      pause();
-    }
+    pause();
   };
 
   const progress = `${sceneIndex + 1}/${plan.scenes.length} · step ${stepIndex + 1}/${stepTimes.length}`;

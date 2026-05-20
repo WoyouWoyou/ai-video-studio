@@ -1,17 +1,19 @@
 from __future__ import annotations
 
 import hashlib
+from typing import Any
 
 import httpx
 
 from app.core.errors import NotFoundError, ProviderUnavailableError
 from app.core.plan_access import require_scene
-from app.core.plan_schema import GenerationMeta, utc_now
+from app.core.plan_schema import GenerationMeta, Scene, utc_now
 from app.core.plan_store import PlanStore
 from app.core.subtitle_segments import build_narration_segments
 from app.core.timing import resolve_timeline
 from app.models.api_dto import AiHtmlRequest, HtmlRequest, ImageRequest, TtsRequest
 from app.providers.html.common_css import common_css, inject_common_assets
+from app.providers.html.ai_html import SYSTEM_PROMPT, build_prompt
 from app.providers.html.templates import web_chapter
 
 
@@ -59,6 +61,20 @@ class MediaService:
             design_prompt = str(scene.background.html.design.get("ai_extra_prompt") or "")
         extra_prompt = payload.extra_prompt or design_prompt
         fallback_reason = ""
+        resolved_model = self.resolve_ai_model(
+            generator,
+            payload.model,
+            plan.global_settings.ai_models.html_model,
+            plan.global_settings.ai_models.llm_model,
+        )
+        prompt_log = self.build_ai_html_prompt_log(
+            scene,
+            plan.global_settings,
+            payload,
+            extra_prompt,
+            resolved_model or getattr(generator, "default_model", None),
+            getattr(generator, "api_base", ""),
+        )
         try:
             html = await generator.generate(
                 scene,
@@ -67,12 +83,7 @@ class MediaService:
                 payload.layout,
                 payload.animation,
                 extra_prompt,
-                self.resolve_ai_model(
-                    generator,
-                    payload.model,
-                    plan.global_settings.ai_models.html_model,
-                    plan.global_settings.ai_models.llm_model,
-                ),
+                resolved_model,
             )
             html = inject_common_assets(html, plan.global_settings, duration_seconds=scene.scene_duration_seconds)
             if self.is_sparse_html(html):
@@ -98,9 +109,19 @@ class MediaService:
                     "html_ppt_layout": payload.layout,
                     "html_ppt_animation": payload.animation,
                     "ai_extra_prompt": extra_prompt,
-                    "ai_model": payload.model,
+                    "ai_model": resolved_model,
                     "ai_fallback_reason": fallback_reason,
                     "ai_generated_at": utc_now().isoformat(),
+                    "ai_prompt_logs": self.append_prompt_log(
+                        scene.background.html.design.get("ai_prompt_logs"),
+                        {
+                            **prompt_log,
+                            "status": "fallback" if fallback_reason else "success",
+                            "fallback_reason": fallback_reason,
+                            "rendered_html_path": rel_path,
+                            "generated_at": utc_now().isoformat(),
+                        },
+                    ),
                 }
             )
         self.store.save(pid, plan)
@@ -202,3 +223,36 @@ class MediaService:
             valid = {"deepseek-v4-pro", "deepseek-v4-flash"}
             return next((model for model in models if model in valid), "deepseek-v4-pro")
         return models[0] if models else None
+
+    def build_ai_html_prompt_log(
+        self,
+        scene: Scene,
+        settings,
+        payload: AiHtmlRequest,
+        extra_prompt: str,
+        model: str | None,
+        api_base: str,
+    ) -> dict[str, Any]:
+        user_prompt = build_prompt(scene, settings, payload.theme, payload.layout, payload.animation, extra_prompt)
+        return {
+            "kind": "ai-html",
+            "scene_id": scene.scene_id,
+            "scene_title": scene.scene_title,
+            "model": model,
+            "api_base": api_base,
+            "theme": payload.theme,
+            "layout": payload.layout,
+            "animation": payload.animation,
+            "extra_prompt": extra_prompt,
+            "system_prompt": SYSTEM_PROMPT,
+            "user_prompt": user_prompt,
+            "messages": [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": user_prompt},
+            ],
+        }
+
+    def append_prompt_log(self, value: Any, entry: dict[str, Any]) -> list[dict[str, Any]]:
+        logs = value if isinstance(value, list) else []
+        normalized = [item for item in logs if isinstance(item, dict)]
+        return [entry, *normalized][:30]

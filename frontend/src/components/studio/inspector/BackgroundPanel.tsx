@@ -19,6 +19,23 @@ type VisualTimelineItem = {
   hold?: boolean;
 };
 
+type AiPromptLog = {
+  kind: string;
+  status: string;
+  generated_at: string;
+  scene_title?: string;
+  model?: string | null;
+  api_base?: string;
+  theme?: string;
+  layout?: string;
+  animation?: string;
+  extra_prompt?: string;
+  system_prompt?: string;
+  user_prompt?: string;
+  fallback_reason?: string;
+  rendered_html_path?: string;
+};
+
 export function BackgroundPanel({projectId, scene}: {projectId: string; scene: Scene}) {
   const patchScene = useProjectStore((state) => state.patchScene);
   const plan = useProjectStore((state) => state.plan);
@@ -40,6 +57,7 @@ export function BackgroundPanel({projectId, scene}: {projectId: string; scene: S
   const [aiBusy, setAiBusy] = useState(false);
   const [timelineDraft, setTimelineDraft] = useState<VisualTimelineItem[]>([]);
   const [timelineBusy, setTimelineBusy] = useState(false);
+  const [promptLogOpen, setPromptLogOpen] = useState(true);
   const aiModels = plan?.global_settings.ai_models ?? {};
   useEffect(() => {
     getProviders().then(setProviders).catch(console.error);
@@ -71,6 +89,7 @@ export function BackgroundPanel({projectId, scene}: {projectId: string; scene: S
   const layouts = aiProvider?.layouts ?? ['web-chapter', 'cover', 'bullets', 'timeline', 'comparison', 'three-column', 'cta'];
   const animations = aiProvider?.animations ?? ['fade-up', 'fade-left', 'zoom-pop', 'none'];
   const aiAvailable = aiProvider?.available ?? false;
+  const promptLogs = useMemo(() => normalizePromptLogs(html?.design?.ai_prompt_logs), [html?.design?.ai_prompt_logs]);
   const htmlModelOptions = useMemo(() => buildModelOptions(runtime, aiModels, html?.design?.ai_model), [runtime, aiModels, html?.design?.ai_model]);
   const localTemplates = useMemo(() => {
     const names = providers.filter((item) => item.kind === 'html').map((item) => item.name).filter((name) => name !== 'image_bg');
@@ -198,6 +217,7 @@ export function BackgroundPanel({projectId, scene}: {projectId: string; scene: S
           <Button onClick={() => saveNow().then(() => generateImage(projectId, scene.scene_id, {provider: image?.provider, prompt: image?.prompt, model: imageModel || null})).then(() => load(projectId)).then(() => setToast('图片已生成')).catch((error) => setToast(error.response?.data?.message ?? '图片生成失败'))}>生成图片</Button>
         </div>
       )}
+      <PromptLogPanel logs={promptLogs} open={promptLogOpen} onToggle={() => setPromptLogOpen((value) => !value)} />
     </div>
   );
 }
@@ -319,6 +339,99 @@ function VisualTimelineEditor({
       )}
     </div>
   );
+}
+
+function PromptLogPanel({logs, open, onToggle}: {logs: AiPromptLog[]; open: boolean; onToggle: () => void}) {
+  return (
+    <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3">
+      <button type="button" className="flex w-full items-center justify-between gap-3 text-left" onClick={onToggle}>
+        <div>
+          <div className="text-sm font-black">AI 提示词日志</div>
+          <p className="mt-1 text-xs leading-5 text-white/40">每次点击“AI 生成 HTML”都会记录实际发送给大模型的 system / user prompt，方便复盘画面为什么这么生成。</p>
+        </div>
+        <div className="shrink-0 text-xs font-bold text-white/45">{logs.length} 条 · {open ? '收起' : '展开'}</div>
+      </button>
+      {open ? (
+        logs.length ? (
+          <div className="mt-3 max-h-96 space-y-2 overflow-y-auto pr-1">
+            {logs.map((log, index) => (
+              <details key={`${log.generated_at}-${index}`} className="group rounded-xl border border-white/10 bg-black/20 p-3">
+                <summary className="cursor-pointer list-none">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <div className="text-xs font-black text-white/75">#{logs.length - index} {log.status === 'fallback' ? '兜底生成' : 'AI 生成'} · {formatLogTime(log.generated_at)}</div>
+                      <p className="mt-1 line-clamp-2 text-xs leading-5 text-white/40">{log.extra_prompt || log.user_prompt || '未记录额外要求'}</p>
+                    </div>
+                    <span className="rounded-full border border-white/10 px-2 py-1 text-[11px] text-white/40">{log.model || '默认模型'}</span>
+                  </div>
+                </summary>
+                <div className="mt-3 space-y-3 border-t border-white/10 pt-3">
+                  <LogMeta label="模型" value={log.model || '默认模型'} />
+                  <LogMeta label="主题 / 布局 / 动画" value={[log.theme, log.layout, log.animation].filter(Boolean).join(' / ') || '-'} />
+                  {log.fallback_reason ? <LogMeta label="兜底原因" value={log.fallback_reason} /> : null}
+                  <PromptBlock title="额外要求" value={log.extra_prompt || ''} />
+                  <PromptBlock title="System Prompt" value={log.system_prompt || ''} />
+                  <PromptBlock title="User Prompt" value={log.user_prompt || ''} />
+                </div>
+              </details>
+            ))}
+          </div>
+        ) : (
+          <p className="mt-3 rounded-xl border border-dashed border-white/10 p-3 text-xs leading-5 text-white/35">还没有 AI HTML 生成记录。生成一次后，这里会出现可展开的提示词详情。</p>
+        )
+      ) : null}
+    </div>
+  );
+}
+
+function LogMeta({label, value}: {label: string; value: string}) {
+  return (
+    <div className="grid grid-cols-[92px_1fr] gap-2 text-xs leading-5">
+      <span className="text-white/35">{label}</span>
+      <span className="break-words text-white/62">{value}</span>
+    </div>
+  );
+}
+
+function PromptBlock({title, value}: {title: string; value: string}) {
+  return (
+    <div>
+      <div className="mb-1 text-xs font-black text-white/50">{title}</div>
+      <pre className="max-h-72 whitespace-pre-wrap break-words rounded-xl border border-white/10 bg-black/30 p-3 text-[11px] leading-5 text-white/55">{value || '空'}</pre>
+    </div>
+  );
+}
+
+function normalizePromptLogs(value: unknown): AiPromptLog[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((item): item is Record<string, unknown> => Boolean(item) && typeof item === 'object')
+    .map((item) => ({
+      kind: String(item.kind || 'ai-html'),
+      status: String(item.status || 'success'),
+      generated_at: String(item.generated_at || ''),
+      scene_title: optionalString(item.scene_title),
+      model: optionalString(item.model),
+      api_base: optionalString(item.api_base),
+      theme: optionalString(item.theme),
+      layout: optionalString(item.layout),
+      animation: optionalString(item.animation),
+      extra_prompt: optionalString(item.extra_prompt),
+      system_prompt: optionalString(item.system_prompt),
+      user_prompt: optionalString(item.user_prompt),
+      fallback_reason: optionalString(item.fallback_reason),
+      rendered_html_path: optionalString(item.rendered_html_path),
+    }));
+}
+
+function optionalString(value: unknown) {
+  return value === null || value === undefined ? undefined : String(value);
+}
+
+function formatLogTime(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '刚刚';
+  return date.toLocaleString('zh-CN', {month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'});
 }
 
 function normalizeVisualTimeline(value: unknown): VisualTimelineItem[] {

@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useState} from 'react';
-import {Captions, CaptionsOff, Pause, Play, X} from 'lucide-react';
+import {Captions, CaptionsOff, MousePointerClick, Pause, Play, Timer, X} from 'lucide-react';
 import type {Plan} from '../../types/plan';
 import {sceneDuration} from '../../lib/timing';
 import {secondsLabel} from '../../lib/format';
@@ -11,6 +11,7 @@ export function PresentationMode({projectId, plan, onClose}: {projectId: string;
   const [sceneIndex, setSceneIndex] = useState(0);
   const [stepIndex, setStepIndex] = useState(0);
   const [showSubtitles, setShowSubtitles] = useState(true);
+  const [playbackMode, setPlaybackMode] = useState<'manual' | 'auto'>('manual');
   const setActiveScene = usePlayerStore((state) => state.setActiveScene);
   const setCurrentTime = usePlayerStore((state) => state.setCurrentTime);
   const currentTime = usePlayerStore((state) => state.currentTime);
@@ -42,14 +43,14 @@ export function PresentationMode({projectId, plan, onClose}: {projectId: string;
     if (!isPlaying) return;
     const duration = sceneDuration(scene);
     if (currentTime < duration - 0.08) return;
-    if (sceneIndex >= plan.scenes.length - 1) {
+    if (playbackMode === 'manual' || sceneIndex >= plan.scenes.length - 1) {
       pause();
       return;
     }
     setSceneIndex((value) => value + 1);
     setStepIndex(0);
     window.requestAnimationFrame(() => play());
-  }, [currentTime, isPlaying, pause, plan.scenes.length, play, scene, sceneIndex]);
+  }, [currentTime, isPlaying, pause, plan.scenes.length, play, playbackMode, scene, sceneIndex]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -71,24 +72,35 @@ export function PresentationMode({projectId, plan, onClose}: {projectId: string;
 
   const next = () => {
     if (stepIndex < stepTimes.length - 1) {
+      pause();
       setStepIndex((value) => value + 1);
       return;
     }
     if (sceneIndex < plan.scenes.length - 1) {
+      pause();
       setSceneIndex((value) => value + 1);
     }
   };
 
   const prev = () => {
     if (stepIndex > 0) {
+      pause();
       setStepIndex((value) => value - 1);
       return;
     }
     if (sceneIndex > 0) {
       const prevScene = plan.scenes[sceneIndex - 1];
+      pause();
       setSceneIndex((value) => value - 1);
       setStepIndex(buildStepTimes(prevScene).length - 1);
     }
+  };
+
+  const jumpToScene = (index: number) => {
+    pause();
+    setPlaybackMode('manual');
+    setSceneIndex(index);
+    setStepIndex(0);
   };
 
   const progress = `${sceneIndex + 1}/${plan.scenes.length} · step ${stepIndex + 1}/${stepTimes.length}`;
@@ -102,6 +114,16 @@ export function PresentationMode({projectId, plan, onClose}: {projectId: string;
         </div>
       </div>
       <div className="absolute right-5 top-4 z-20 flex gap-2" data-no-step>
+        <Button
+          onClick={() => {
+            const nextMode = playbackMode === 'manual' ? 'auto' : 'manual';
+            setPlaybackMode(nextMode);
+            if (nextMode === 'manual') pause();
+          }}
+        >
+          {playbackMode === 'manual' ? <MousePointerClick size={16} className="mr-2 inline" /> : <Timer size={16} className="mr-2 inline" />}
+          {playbackMode === 'manual' ? '手动播放' : '自动播放'}
+        </Button>
         <Button onClick={toggle}>{isPlaying ? <Pause size={16} className="mr-2 inline" /> : <Play size={16} className="mr-2 inline" />}{isPlaying ? '暂停音频' : '播放音频'}</Button>
         <Button onClick={() => setShowSubtitles((value) => !value)}>{showSubtitles ? <Captions size={16} className="mr-2 inline" /> : <CaptionsOff size={16} className="mr-2 inline" />}{showSubtitles ? '字幕开' : '字幕关'}</Button>
         <Button onClick={onClose}><X size={16} className="mr-2 inline" />退出</Button>
@@ -123,7 +145,7 @@ export function PresentationMode({projectId, plan, onClose}: {projectId: string;
           </div>
         </div>
         <div className="mb-2 flex justify-center gap-3 text-xs text-white/45">
-          <span>Space / → 下一动效或下一分镜</span>
+          <span>{playbackMode === 'manual' ? '手动模式：点击画面 / Space / → 才进入下一动效或下一分镜' : '自动模式：播放音频后会连续走时间线，分镜结束自动进入下一镜'}</span>
           <span>← 返回</span>
           <span>Esc 退出</span>
         </div>
@@ -132,10 +154,7 @@ export function PresentationMode({projectId, plan, onClose}: {projectId: string;
             <button
               key={item.scene_id}
               className={`group flex max-w-[260px] items-center gap-2 border px-3 py-2 text-left transition ${index === sceneIndex ? 'border-[var(--accent)] text-white' : 'border-transparent text-white/45 hover:text-white/80'}`}
-              onClick={() => {
-                setSceneIndex(index);
-                setStepIndex(0);
-              }}
+              onClick={() => jumpToScene(index)}
             >
               <span className="font-mono text-[var(--accent)]">{String(index + 1).padStart(2, '0')}</span>
               <span className="truncate">{item.scene_title}</span>

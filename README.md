@@ -58,3 +58,14 @@ Desktop runtime notes:
 Runtime project data is stored under `studio-projects/<project_id>/` and ignored by git. The MVP starts from blank projects only, matching the implementation plan.
 
 Set `AI_HTML_API_KEY`, `AI_HTML_API_BASE`, and `AI_HTML_MODEL` to enable both AI script splitting and html-ppt style scene HTML generation.
+
+## License
+
+AI Video Studio Community Edition is governed by the standard GNU Affero
+General Public License v3.0 (`AGPL-3.0`).
+
+Commercial use is permitted, subject to full compliance with AGPL-3.0.
+
+If you require a commercial license that provides an exemption from
+AGPL-3.0 obligations, see `COMMERCIAL-LICENSE.md` and contact the
+repository owner through the repository profile or issue template.

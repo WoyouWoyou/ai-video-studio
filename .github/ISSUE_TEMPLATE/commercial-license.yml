@@ -1,0 +1,67 @@
+name: Commercial license inquiry
+description: Request a commercial license or an exemption from AGPL-3.0 obligations.
+title: "[Commercial] "
+labels:
+  - commercial
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for your interest in a commercial license for AI Video Studio.
+        The community edition uses AGPL-3.0. If you need a commercial license,
+        a proprietary redistribution right, or an exemption from AGPL-3.0
+        obligations, please share the information below.
+  - type: input
+    id: company
+    attributes:
+      label: Company or organization
+      placeholder: Example Corp
+    validations:
+      required: true
+  - type: input
+    id: contact
+    attributes:
+      label: Contact email or preferred contact channel
+      placeholder: you@example.com
+    validations:
+      required: true
+  - type: textarea
+    id: use_case
+    attributes:
+      label: Intended use case
+      description: Describe how you plan to use the software.
+      placeholder: Internal content production, customer delivery, hosted service, OEM, etc.
+    validations:
+      required: true
+  - type: dropdown
+    id: exemption
+    attributes:
+      label: What do you need?
+      options:
+        - Commercial license with AGPL exemption
+        - Proprietary redistribution right
+        - OEM or white-label right
+        - Support or customization only
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Team size and deployment scope
+      placeholder: Number of users, environments, customers, or installations
+    validations:
+      required: true
+  - type: textarea
+    id: support
+    attributes:
+      label: Support or customization needs
+      placeholder: Training, private features, SLA, custom integration, private branch, etc.
+    validations:
+      required: false
+  - type: input
+    id: timeline
+    attributes:
+      label: Target timeline
+      placeholder: Example: pilot next month, production in Q4
+    validations:
+      required: false
